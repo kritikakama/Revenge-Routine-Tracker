@@ -1,7 +1,7 @@
 "use client";
 import React, { useState } from "react";
 import { Trash2, Plus, Clock } from "lucide-react";
-import { Routines, Task } from "../types";
+import { Routines, Task } from "../app/types";
 import { PixelButton, PixelCard } from "./PixelUi";
 
 interface Props {
