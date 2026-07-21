@@ -1,15 +1,19 @@
+export type Category = "health" | "routine" | "work" | "learning";
+export type Priority = "low" | "medium" | "high";
+
 export interface Task {
   id: number;
   time: string;
   task: string;
-  category: string;
+  priority: Priority;
+  category: Category;
   xp: number;
-  priority: "high" | "medium" | "low";
 }
 
 export interface Routines {
-  weekday: Task[];
-  weekend: Task[];
+  weekday: Task[]; // WFH Days
+  wfo: Task[];     // WFO Days
+  weekend: Task[]; // Weekends
 }
 
 export interface UserStats {
@@ -19,4 +23,13 @@ export interface UserStats {
   totalFinished: number;
 }
 
-export type History = Record<string, Record<number, boolean>>;
+export interface History {
+  [dateKey: string]: {
+    [taskId: number]: boolean;
+  };
+}
+
+// Maps days of the week (0=Sun, 1=Mon... 6=Sat) to 'wfh' or 'wfo'
+export interface DaySchedule {
+  [dayNumber: number]: "wfh" | "wfo";
+}

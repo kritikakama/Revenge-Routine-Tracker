@@ -1,28 +1,58 @@
 "use client";
-import React, { useState } from "react";
-import { Trash2, Plus, Clock } from "lucide-react";
-import { Routines, Task } from "../app/types";
+import React, { useState, useEffect } from "react";
+import { Trash2, Plus, Clock, Building2, Home } from "lucide-react";
+import { Routines, Task, DaySchedule } from "../app/types";
 import { PixelButton, PixelCard } from "./PixelUi";
 
 interface Props {
   routines: Routines;
   setRoutines: (routines: Routines) => void;
+  daySchedule: DaySchedule;
+  setDaySchedule: (schedule: DaySchedule) => void;
 }
 
-export default function RoutineEditor({ routines, setRoutines }: Props) {
-  const [activeTab, setActiveTab] = useState<"weekday" | "weekend">("weekday");
+const WEEKDAYS = [
+  { name: "Mon", dayNum: 1 },
+  { name: "Tue", dayNum: 2 },
+  { name: "Wed", dayNum: 3 },
+  { name: "Thu", dayNum: 4 },
+  { name: "Fri", dayNum: 5 },
+];
 
-  /**
-   * FIX: Property 'map' does not exist on type '{}'
-   * We use (routines[activeTab] as Task[]) to tell TypeScript explicitly
-   * that this is the array of tasks defined in your interface.
-   */
+export default function RoutineEditor({
+  routines,
+  setRoutines,
+  daySchedule,
+  setDaySchedule,
+}: Props) {
+  const [mounted, setMounted] = useState(false);
+  const [activeTab, setActiveTab] = useState<"weekday" | "wfo" | "weekend">("weekday");
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted) {
+    return (
+      <PixelCard title="Quest Configuration">
+        <div className="p-4 font-mono text-xs">Loading Settings...</div>
+      </PixelCard>
+    );
+  }
+
+  const toggleDayMode = (dayNum: number, mode: "wfh" | "wfo") => {
+    setDaySchedule({
+      ...daySchedule,
+      [dayNum]: mode,
+    });
+  };
+
   const updateTask = (
     id: number,
     field: keyof Task,
     value: string | number,
   ) => {
-    const currentTasks = routines[activeTab] as Task[];
+    const currentTasks = (routines[activeTab] || []) as Task[];
 
     const updated = currentTasks.map((t: Task) =>
       t.id === id ? { ...t, [field]: value } : t,
@@ -31,16 +61,11 @@ export default function RoutineEditor({ routines, setRoutines }: Props) {
     setRoutines({ ...routines, [activeTab]: updated });
   };
 
-  /**
-   * FIX: Cannot find name 'Date'
-   * Ensure "use client" is at the top. The global Date object is
-   * available in the browser context.
-   */
   const addTask = () => {
-    const currentTasks = routines[activeTab] as Task[];
+    const currentTasks = (routines[activeTab] || []) as Task[];
     const newTask: Task = {
       id: Date.now(),
-      time: "12:00 – 1:00",
+      time: "12:00 – 01:00",
       task: "New Quest",
       category: "routine",
       xp: 10,
@@ -54,35 +79,82 @@ export default function RoutineEditor({ routines, setRoutines }: Props) {
   };
 
   const deleteTask = (id: number) => {
-    const currentTasks = routines[activeTab] as Task[];
+    const currentTasks = (routines[activeTab] || []) as Task[];
     const filtered = currentTasks.filter((t: Task) => t.id !== id);
     setRoutines({ ...routines, [activeTab]: filtered });
   };
 
   return (
     <div className="space-y-6">
-      <PixelCard title="Quest Configuration">
-        {/* Tab Selection */}
+      {/* Work Location Schedule Settings */}
+      <PixelCard title="Weekly Work Location Schedule">
+        <p className="text-[10px] font-sans text-gray-600 mb-4">
+          Choose whether each weekday defaults to <b>WFH</b> or <b>WFO</b>.
+        </p>
+
+        <div className="grid grid-cols-5 gap-2">
+          {WEEKDAYS.map(({ name, dayNum }) => {
+            const currentMode = daySchedule[dayNum] || (dayNum === 2 || dayNum === 4 ? "wfo" : "wfh");
+            const isWfo = currentMode === "wfo";
+
+            return (
+              <div
+                key={dayNum}
+                className="flex flex-col items-center gap-2 p-2 border-2 border-black bg-gray-50"
+              >
+                <span className="text-[10px] font-black uppercase">{name}</span>
+                <button
+                  onClick={() => toggleDayMode(dayNum, isWfo ? "wfh" : "wfo")}
+                  className={`w-full py-1.5 flex flex-col items-center justify-center gap-1 border-2 border-black text-[8px] font-bold uppercase transition-all ${
+                    isWfo
+                      ? "bg-amber-400 text-black shadow-pixel"
+                      : "bg-purple-600 text-white shadow-pixel"
+                  }`}
+                >
+                  {isWfo ? (
+                    <>
+                      <Building2 size={12} /> WFO
+                    </>
+                  ) : (
+                    <>
+                      <Home size={12} /> WFH
+                    </>
+                  )}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </PixelCard>
+
+      {/* Routine Task Configurator */}
+      <PixelCard title="Quest Routine Templates">
         <div className="flex gap-2 mb-6">
           <PixelButton
             variant={activeTab === "weekday" ? "primary" : "outline"}
             onClick={() => setActiveTab("weekday")}
             className="flex-1"
           >
-            Weekdays
+            WFH Template
+          </PixelButton>
+          <PixelButton
+            variant={activeTab === "wfo" ? "primary" : "outline"}
+            onClick={() => setActiveTab("wfo")}
+            className="flex-1"
+          >
+            WFO Template
           </PixelButton>
           <PixelButton
             variant={activeTab === "weekend" ? "primary" : "outline"}
             onClick={() => setActiveTab("weekend")}
             className="flex-1"
           >
-            Weekends
+            Weekend
           </PixelButton>
         </div>
 
-        {/* Task List */}
         <div className="space-y-4">
-          {(routines[activeTab] as Task[]).map((task) => (
+          {((routines[activeTab] || []) as Task[]).map((task) => (
             <div
               key={task.id}
               className="flex flex-col md:flex-row gap-3 p-4 border-4 border-black bg-gray-50 shadow-[inset_4px_4px_0px_0px_rgba(0,0,0,0.1)]"

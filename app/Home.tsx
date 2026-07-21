@@ -1,8 +1,11 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   format,
   isWeekend,
+  getDay,
+  addDays,
+  subDays,
   startOfWeek,
   endOfWeek,
   isWithinInterval,
@@ -16,18 +19,28 @@ import {
 } from "lucide-react";
 import { DEFAULT_ROUTINES } from "../data/defaultRoutine";
 import { useLocalStorage } from "../hooks/useLocalStorage";
-import { UserStats, Routines, History, Task } from "./types";
+import { UserStats, Routines, History, Task, DaySchedule } from "./types";
 import BossFight from "../components/BossFight";
 import RoutineEditor from "../components/RoutineEditor";
 import { PixelButton } from "../components/PixelUi";
 
+// Default Tuesday (2) and Thursday (4) as WFO, other weekdays as WFH
+const DEFAULT_DAY_SCHEDULE: DaySchedule = {
+  1: "wfh",
+  2: "wfo",
+  3: "wfh",
+  4: "wfo",
+  5: "wfh",
+};
+
 export default function App() {
+  const [mounted, setMounted] = useState(false);
   const [view, setView] = useState<"play" | "edit">("play");
   const [date, setDate] = useState<Date>(new Date());
 
   const [routines, setRoutines] = useLocalStorage<Routines>(
     "pixel_routines",
-    DEFAULT_ROUTINES,
+    DEFAULT_ROUTINES
   );
   const [user, setUser] = useLocalStorage<UserStats>("pixel_user", {
     name: "Hero",
@@ -37,11 +50,39 @@ export default function App() {
   });
   const [completed, setCompleted] = useLocalStorage<History>(
     "pixel_history",
-    {},
+    {}
+  );
+  const [daySchedule, setDaySchedule] = useLocalStorage<DaySchedule>(
+    "pixel_day_schedule",
+    DEFAULT_DAY_SCHEDULE
   );
 
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted) {
+    return (
+      <div className="max-w-4xl mx-auto p-4 md:p-8 font-mono">
+        <div className="bg-white border-4 border-black p-4 shadow-pixel font-bold text-xs uppercase">
+          Loading Quests...
+        </div>
+      </div>
+    );
+  }
+
   const dateKey = format(date, "yyyy-MM-dd");
-  const activeTasks = isWeekend(date) ? routines.weekend : routines.weekday;
+  const dayOfWeek = getDay(date);
+  const isWeekendDay = isWeekend(date);
+
+  // Active mode based on user's schedule configuration in Settings
+  const activeMode = daySchedule[dayOfWeek] || "wfh";
+
+  const activeTasks: Task[] = isWeekendDay
+    ? routines.weekend
+    : activeMode === "wfo"
+    ? routines.wfo || routines.weekday
+    : routines.weekday;
 
   const handleToggle = (id: number, xp: number) => {
     const isDone = completed[dateKey]?.[id];
@@ -72,8 +113,12 @@ export default function App() {
     const end = endOfWeek(date);
     let count = 0;
     Object.keys(completed).forEach((day) => {
-      if (isWithinInterval(new Date(day), { start, end })) {
-        count += Object.values(completed[day]).filter(Boolean).length;
+      const parsedDate = new Date(day);
+      if (
+        !isNaN(parsedDate.getTime()) &&
+        isWithinInterval(parsedDate, { start, end })
+      ) {
+        count += Object.values(completed[day] || {}).filter(Boolean).length;
       }
     });
     return (count / 40) * 100;
@@ -81,6 +126,7 @@ export default function App() {
 
   return (
     <div className="max-w-4xl mx-auto p-4 md:p-8 font-mono">
+      {/* Top Navigation */}
       <nav className="flex justify-between items-center bg-white border-4 border-black p-4 shadow-pixel mb-8">
         <div className="flex items-center gap-4">
           <div className="bg-yellow-300 border-4 border-black p-2 shadow-pixel">
@@ -117,36 +163,44 @@ export default function App() {
       {view === "play" ? (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           <div className="md:col-span-2 space-y-4">
+            {/* Header / Date Navigation */}
             <div className="flex justify-between items-center bg-white border-4 border-black p-2 shadow-pixel">
-              <button
-                onClick={() =>
-                  setDate(new Date(date.setDate(date.getDate() - 1)))
-                }
-              >
+              <button onClick={() => setDate((prev) => subDays(prev, 1))}>
                 <ChevronLeft />
               </button>
-              <span className="text-[10px] font-black uppercase">
-                {format(date, "EEEE, MMM dd")}
-              </span>
-              <button
-                onClick={() =>
-                  setDate(new Date(date.setDate(date.getDate() + 1)))
-                }
-              >
+              <div className="text-center">
+                <span className="text-[10px] font-black uppercase block">
+                  {format(date, "EEEE, MMM dd")}
+                </span>
+                <span className="text-[8px] font-bold text-purple-600 uppercase">
+                  {isWeekendDay
+                    ? "Weekend Routine"
+                    : activeMode === "wfo"
+                    ? "WFO Routine"
+                    : "WFH Routine"}
+                </span>
+              </div>
+              <button onClick={() => setDate((prev) => addDays(prev, 1))}>
                 <ChevronRight />
               </button>
             </div>
 
+            {/* Task List */}
             {activeTasks.map((task: Task) => (
               <div
                 key={task.id}
                 onClick={() => handleToggle(task.id, task.xp)}
-                className={`flex items-center justify-between p-4 border-4 border-black cursor-pointer transition-all
-                  ${completed[dateKey]?.[task.id] ? "bg-gray-100 opacity-50 shadow-none" : "bg-white shadow-pixel hover:-translate-y-1"}`}
+                className={`flex items-center justify-between p-4 border-4 border-black cursor-pointer transition-all ${
+                  completed[dateKey]?.[task.id]
+                    ? "bg-gray-100 opacity-50 shadow-none"
+                    : "bg-white shadow-pixel hover:-translate-y-1"
+                }`}
               >
                 <div className="flex items-center gap-4">
                   <div
-                    className={`w-6 h-6 border-4 border-black ${completed[dateKey]?.[task.id] ? "bg-green-400" : "bg-white"}`}
+                    className={`w-6 h-6 border-4 border-black ${
+                      completed[dateKey]?.[task.id] ? "bg-green-400" : "bg-white"
+                    }`}
                   />
                   <div>
                     <p className="text-[10px] font-black uppercase">
@@ -160,12 +214,18 @@ export default function App() {
               </div>
             ))}
           </div>
+
           <aside>
             <BossFight weeklyProgress={calculateWeekly()} />
           </aside>
         </div>
       ) : (
-        <RoutineEditor routines={routines} setRoutines={setRoutines} />
+        <RoutineEditor
+          routines={routines}
+          setRoutines={setRoutines}
+          daySchedule={daySchedule}
+          setDaySchedule={setDaySchedule}
+        />
       )}
     </div>
   );
